@@ -15,6 +15,10 @@ enabled by default) and a blocking (through the `blocking` feature) one.
 
 Defmt is also supported through the `defmt` feature.
 
+4-byte addressing is supported and enabled automatically for chips larger
+than 16 MB (e.g. W25[qx]256 and up), allowing the full capacity of these
+chips to be addressed.
+
 This crate is adopted from <https://github.com/tweedegolf/w25q32jv>
 
 ## TODO
@@ -30,6 +34,8 @@ This crate is adopted from <https://github.com/tweedegolf/w25q32jv>
   version.
 - Implements the 'Fast Read' instruction for both X and Q series that support
   it.
+- Added 4-byte addressing support, automatically enabled for chips larger
+  than 16 MB (e.g. W25[qx]256 and up).
 
 ### 0.8.0 2026-09-20
 
