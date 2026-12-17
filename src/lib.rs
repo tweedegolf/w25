@@ -159,7 +159,7 @@ impl Reset for Q {}
 /// # Warning
 ///
 /// It is rather hard to really adapt to global series "Q" or "X" since, even in
-/// a single serie, the commands compatibilities vary. For that reason, the
+/// a single series, the commands compatibilities vary. For that reason, the
 /// available commands for your specific model could vary from whats written
 /// below. In this case, since Winbond apparently uses the same instruction set
 /// for its commands, every command is implemented for both series, and it is up

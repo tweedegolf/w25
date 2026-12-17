@@ -187,7 +187,7 @@ where
     ///
     /// Sending 16 clocks of all 1s (`[0xFF, 0xFF]`) safely resets both Quad I/O
     /// (which needs 8 clocks) and Dual I/O (which needs 16) Continuous Read
-    /// Modes accross Q and X series.
+    /// Modes across Q and X series.
     pub fn mode_bit_reset_blocking(&mut self) -> Result<(), Error<S>> {
         self.spi
             .write(&[Command::ModeBitReset as u8, Command::ModeBitReset as u8])
