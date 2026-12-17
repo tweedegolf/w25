@@ -210,7 +210,7 @@ where
     }
 
     /// Reset the chip (0x66 followed by 0x99).
-    pub async fn reset<D: DelayNs>(&mut self, delay: &mut D) -> Result<(), Error<S>>
+    pub async fn reset<D>(&mut self, delay: &mut D) -> Result<(), Error<S>>
     where
         Series: Reset,
         D: DelayNs,
@@ -242,7 +242,7 @@ where
     ///
     /// Sending 16 clocks of all 1s (`[0xFF, 0xFF]`) safely resets both Quad I/O
     /// (which needs 8 clocks) and Dual I/O (which needs 16) Continuous Read
-    /// Modes accross Q and X series.
+    /// Modes across Q and X series.
     pub async fn mode_bit_reset(&mut self) -> Result<(), Error<S>> {
         self.spi
             .write(&[Command::ModeBitReset as u8, Command::ModeBitReset as u8])
@@ -343,7 +343,7 @@ where
             return Ok(());
         }
 
-        // Write first chunk, taking into account that given addres might
+        // Write first chunk, taking into account that given address might
         // point to a location that is not on a page boundary.
         let chunk_len = (Series::PAGE_SIZE - (address & 0x000000FF)) as usize;
         let chunk_len = chunk_len.min(buf.len());
