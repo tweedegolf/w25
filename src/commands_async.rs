@@ -210,7 +210,7 @@ where
     }
 
     /// Reset the chip (0x66 followed by 0x99).
-    pub async fn reset<D: DelayNs>(&mut self, delay: &mut D) -> Result<(), Error<S>>
+    pub async fn reset<D>(&mut self, delay: &mut D) -> Result<(), Error<S>>
     where
         Series: Reset,
         D: DelayNs,
