@@ -21,14 +21,11 @@ chips to be addressed.
 
 This crate is adopted from <https://github.com/tweedegolf/w25q32jv>
 
-## TODO
-
-- _Unreleased_: Fast read support. So far there's only support for the normal
-  read, so don't use a SPI speed of > 50Mhz
-
 ## Changelog
 
 ### Unreleased
+
+### 0.9.0 2026-12-17
 
 - Implements a Blocking API, when the SpiDevice implemented is the blocking
   version.
