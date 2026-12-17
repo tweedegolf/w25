@@ -308,33 +308,6 @@ pub enum Error<S: Debug> {
     InvalidState,
 }
 
-#[allow(dead_code)]
-#[cfg_attr(not(any(feature = "blocking", feature = "async")), allow(dead_code))]
-#[allow(clippy::identity_op)]
-fn command_and_address(command: u8, address: u32) -> [u8; 4] {
-    [
-        command,
-        // MSB, BE.
-        ((address & 0xFF0000) >> 16) as u8,
-        ((address & 0x00FF00) >> 8) as u8,
-        ((address & 0x0000FF) >> 0) as u8,
-    ]
-}
-
-#[allow(dead_code)]
-#[cfg_attr(not(any(feature = "blocking", feature = "async")), allow(dead_code))]
-#[allow(clippy::identity_op)]
-fn command_address_dummy(command: u8, address: u32) -> [u8; 5] {
-    [
-        command,
-        // MSB, BE.
-        ((address & 0xFF0000) >> 16) as u8,
-        ((address & 0x00FF00) >> 8) as u8,
-        ((address & 0x0000FF) >> 0) as u8,
-        0x00, // 8 dummy clocks.
-    ]
-}
-
 /// Build a command header using the selected address mode.
 ///
 /// Returns the header and its actual length.
@@ -347,7 +320,6 @@ pub(crate) fn command_and_address_mode(
 
     match mode {
         AddressMode::ThreeByte => ([command, bytes[1], bytes[2], bytes[3], 0], 4),
-
         AddressMode::FourByte => ([command, bytes[0], bytes[1], bytes[2], bytes[3]], 5),
     }
 }

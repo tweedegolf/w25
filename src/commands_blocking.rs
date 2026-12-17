@@ -1,6 +1,7 @@
 use super::*;
 use core::convert::Infallible;
 use embedded_hal::{
+    delay::DelayNs,
     digital::OutputPin,
     spi::{Operation, SpiDevice},
 };
@@ -63,6 +64,11 @@ where
 
         while flash.busy_blocking()? {}
 
+        // Automatically select address mode when capacity is known.
+        if flash.capacity > 0x0100_0000 {
+            flash.enter_4byte_address_mode_blocking()?;
+        }
+
         Ok(flash)
     }
 
@@ -80,6 +86,11 @@ where
             .major_device_id()
             .map_err(InitError::DeviceNotRecognized)?;
         flash.capacity = major_id.capacity();
+
+        // This is important for W25(q/x)256 or higher
+        if flash.capacity > 0x0100_0000 {
+            flash.enter_4byte_address_mode_blocking()?;
+        }
 
         Ok(flash)
     }
@@ -169,17 +180,52 @@ where
         Ok((buf[4], buf[5]))
     }
 
+    /// Enter four-byte address mode (0xB7).
+    pub fn enter_4byte_address_mode_blocking(&mut self) -> Result<(), Error<S>> {
+        self.spi
+            .write(&[Command::Enter4ByteAddressMode as u8])
+            .map_err(Error::SpiError)?;
+
+        self.address_mode = AddressMode::FourByte;
+
+        Ok(())
+    }
+
+    /// Exit four-byte address mode (0xE9).
+    pub fn exit_4byte_address_mode_blocking(&mut self) -> Result<(), Error<S>> {
+        self.spi
+            .write(&[Command::Exit4ByteAddressMode as u8])
+            .map_err(Error::SpiError)?;
+
+        self.address_mode = AddressMode::ThreeByte;
+
+        Ok(())
+    }
+
     /// Reset the chip (0x66 followed by 0x99, blocking).
-    pub fn reset_blocking(&mut self) -> Result<(), Error<S>>
+    pub fn reset_blocking<D>(&mut self, delay: &mut D) -> Result<(), Error<S>>
     where
         Series: Reset,
+        D: DelayNs,
     {
         self.spi
             .write(&[Command::EnableReset as u8])
             .map_err(Error::SpiError)?;
         self.spi
             .write(&[Command::Reset as u8])
-            .map_err(Error::SpiError)
+            .map_err(Error::SpiError)?;
+
+        // According to the datasheet we need to wait 30 microseconds for the flash to complete its reset recovery time
+        delay.delay_us(30);
+
+        // The chip's reset returns its volatile configuration to its reset defaults, including its address mode.
+        // Therefore, simply retaining self.address_mode == FourByte after a reset would be incorrect.
+        // Restore the previously selected mode.
+        if self.capacity > 0x0100_0000 {
+            self.enter_4byte_address_mode_blocking()?;
+        }
+
+        Ok(())
     }
 
     /// Reset Continuous Read Mode (0xFFFF, blocking) to return the device to normal SPI
@@ -211,9 +257,12 @@ where
             return Ok(());
         }
 
+        let (header, header_len) =
+            command_and_address_mode(Command::ReadData as u8, address, self.address_mode);
+
         self.spi
             .transaction(&mut [
-                Operation::Write(&command_and_address(Command::ReadData as u8, address)),
+                Operation::Write(&header[..header_len]),
                 Operation::Read(buf),
             ])
             .map_err(Error::SpiError)
@@ -237,9 +286,12 @@ where
             return Ok(());
         }
 
+        let (header, header_len) =
+            command_address_dummy_mode(Command::FastRead as u8, address, self.address_mode);
+
         self.spi
             .transaction(&mut [
-                Operation::Write(&command_address_dummy(Command::FastRead as u8, address)),
+                Operation::Write(&header[..header_len]),
                 Operation::Read(buf),
             ])
             .map_err(Error::SpiError)
@@ -273,10 +325,20 @@ where
     pub fn write_blocking(&mut self, mut address: u32, mut buf: &[u8]) -> Result<(), Error<S>> {
         self.check_write(address, buf.len())?;
 
+        // If buffer is empty there is no need to issue a Page Write. Just return without touching
+        // the flash
+        if buf.is_empty() {
+            return Ok(());
+        }
+
+        // Write first chunk, taking into account that given address might
+        // point to a location that is not on a page boundary.
         let chunk_len = (Series::PAGE_SIZE - (address & 0x000000FF)) as usize;
-        let mut chunk_len = chunk_len.min(buf.len());
+        let chunk_len = chunk_len.min(buf.len());
         self.write_page_blocking(address, &buf[..chunk_len])?;
 
+        // Write rest of the chunks.
+        let mut chunk_len = chunk_len;
         loop {
             buf = &buf[chunk_len..];
             address += chunk_len as u32;
@@ -298,9 +360,12 @@ where
 
         self.enable_write_blocking()?;
 
+        let (header, header_len) =
+            command_and_address_mode(Command::PageProgram as u8, address, self.address_mode);
+
         self.spi
             .transaction(&mut [
-                Operation::Write(&command_and_address(Command::PageProgram as u8, address)),
+                Operation::Write(&header[..header_len]),
                 Operation::Write(buf),
             ])
             .map_err(Error::SpiError)?;
@@ -355,8 +420,11 @@ where
 
         let address: u32 = index * Series::SECTOR_SIZE;
 
+        let (header, header_len) =
+            command_and_address_mode(Command::SectorErase as u8, address, self.address_mode);
+
         self.spi
-            .write(&command_and_address(Command::SectorErase as u8, address))
+            .write(&header[..header_len])
             .map_err(Error::SpiError)?;
 
         while self.busy_blocking()? {}
@@ -377,10 +445,13 @@ where
 
         self.enable_write_blocking()?;
 
-        let address: u32 = index * 32768;
+        let address = index.checked_mul(32768).ok_or(Error::OutOfBounds)?;
+
+        let (header, header_len) =
+            command_and_address_mode(Command::Block32Erase as u8, address, self.address_mode);
 
         self.spi
-            .write(&command_and_address(Command::Block32Erase as u8, address))
+            .write(&header[..header_len])
             .map_err(Error::SpiError)?;
 
         while self.busy_blocking()? {}
@@ -401,10 +472,12 @@ where
 
         self.enable_write_blocking()?;
 
-        let address: u32 = index * 65536;
+        let address = index.checked_mul(65536).ok_or(Error::OutOfBounds)?;
 
+        let (header, header_len) =
+            command_and_address_mode(Command::Block64Erase as u8, address, self.address_mode);
         self.spi
-            .write(&command_and_address(Command::Block64Erase as u8, address))
+            .write(&header[..header_len])
             .map_err(Error::SpiError)?;
 
         while self.busy_blocking()? {}

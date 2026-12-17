@@ -161,8 +161,7 @@ where
     /// Request the 24-bit JEDEC ID that is specific to this chip variant
     /// (0x9F).
     pub async fn jedec_id(&mut self) -> Result<JedecId, Error<S>> {
-        let mut buf = [0; 4];
-        buf[0] = Command::JedecId as u8;
+        let mut buf = [Command::JedecId as u8, 0, 0, 0];
 
         self.spi
             .transfer_in_place(&mut buf)
@@ -225,7 +224,7 @@ where
             .map_err(Error::SpiError)?;
 
         // According to the datasheet we need to wait 30 microseconds for the flash to complete its reset recovery time
-        delay.delay_us(100).await;
+        delay.delay_us(30).await;
 
         // The chip's reset returns its volatile configuration to its reset defaults, including its address mode.
         // Therefore, simply retaining self.address_mode == FourByte after a reset would be incorrect.
